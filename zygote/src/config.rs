@@ -82,6 +82,9 @@ pub struct Server {
     /*
      * Common Spawn Parameters
      */
+    /// GrapheneOS SELinux flags, see frameworks/base/core/java/com/android/internal/os/SELinuxFlags.java 
+    #[arg(long)]
+    selinux_flags: Option<u64>,
     /// UID to switch to
     #[arg(long)]
     pub uid: Option<i32>,
@@ -154,6 +157,7 @@ impl Server {
     /// Generate spawn parameters from a Server configuration
     pub(crate) fn to_spawn_params(&self) -> SpawnParamsCommon {
         SpawnParamsCommon {
+            selinux_flags: self.selinux_flags,
             uid: self.uid,
             gid: self.gid,
             process_name: self.process_name.clone(),
@@ -186,6 +190,7 @@ mod test {
             socket: None,
             species: PathBuf::from("/path/to/species.so"),
             species_constructor: std::sync::OnceLock::new(),
+            selinux_flags: Some(0xabcd_ef01_2345_6789),
             uid: Some(2000),
             gid: Some(2000),
             process_name: Some("test-process".to_string()),
@@ -197,6 +202,7 @@ mod test {
 
         let params = server.to_spawn_params();
 
+        assert_eq!(params.selinux_flags, server.selinux_flags);
         assert_eq!(params.uid, Some(2000));
         assert_eq!(params.gid, Some(2000));
         assert_eq!(params.process_name, Some("test-process".to_string()));
@@ -219,6 +225,7 @@ mod test {
             socket: None,
             species: PathBuf::from("/path/to/species.so"),
             species_constructor: std::sync::OnceLock::new(),
+            selinux_flags: None,
             uid: None,
             gid: None,
             process_name: None,
@@ -230,6 +237,7 @@ mod test {
 
         let params = server.to_spawn_params();
 
+        assert_eq!(params.selinux_flags, None);
         assert_eq!(params.uid, None);
         assert_eq!(params.gid, None);
         assert_eq!(params.process_name, None);
