@@ -25,6 +25,8 @@ use log::warn;
 use cap::{self, CapabilitiesSet, Capability, CapabilityFlags};
 
 use crate::{arguments::ARG, species::SpeciesRef};
+#[cfg(target_os = "android")]
+use crate::server;
 use zygote_messages::{SpawnParamsCommon, SpawnPayload};
 use zygote_sys as sys;
 
@@ -32,7 +34,12 @@ const ZYGOTE_CHILD_PROCESS_INITIAL_NAME: &CStr = c"zygote-child";
 
 pub(crate) fn maybe_reset_stack_guards(continuation: impl FnOnce() -> Infallible) -> Infallible {
     #[cfg(target_os = "android")]
-    return rustutils::android::process::reset_stack_guards(continuation);
+    {
+        if server::is_exec_spawning() {
+            return continuation();
+        }
+        rustutils::android::process::reset_stack_guards(continuation)
+    }
 
     #[cfg(not(target_os = "android"))]
     continuation()

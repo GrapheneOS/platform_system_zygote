@@ -32,6 +32,7 @@ use rustutils::android;
 
 use zygote::{
     file_descriptors::{Action as FDAction, Context},
+    server,
     species::{AllowListEntry, Species, SpeciesPtr},
 };
 use zygote_messages::{self as messages, SpawnParamsCommon, SpawnPayload};
@@ -164,6 +165,7 @@ impl Species for App {
 
     fn gestate(&self, spawn_params: &SpawnParamsCommon, spawn_payload: &SpawnPayload) -> ! {
         if let SpawnPayload::AndroidNative {
+            preloading_cmd,
             start_seq,
             target_sdk_version,
             runtime_flags,
@@ -186,6 +188,25 @@ impl Species for App {
             }
 
             let _scope_init = scope_init.exit();
+
+            if server::is_exec_spawning() && let Some(cmd_bytes) = preloading_cmd {
+                let cmd = zygote_messages::parse_spawn_subspecies_android_native(cmd_bytes).unwrap();
+                log::info!("Exec spawning: calling preload_lib");
+                // SAFETY: see speciate() below
+                unsafe {
+                    preload_lib(
+                        cmd.library_path(),
+                        cmd.library_dirs(),
+                        cmd.permitted_library_paths(),
+                        cmd.target_sdk_version(),
+                        cmd.shared(),
+                        cmd.zip_path(),
+                        cmd.native_shared_lib_path(),
+                        cmd.preload_func(),
+                        None,
+                    );
+                };
+            }
 
             run_native_activity_thread(*start_seq);
         } else {
@@ -264,9 +285,11 @@ impl Species for App {
     }
 
     fn on_start(&self) {
-        let atom = zygote_statslog::native_zygote_started::NativeZygoteStarted {};
-        if let Err(err) = atom.stats_write() {
-            log::error!("Error logging the NativeZygoteStarted Atom: {err}");
+        if !server::is_exec_spawning() {
+            let atom = zygote_statslog::native_zygote_started::NativeZygoteStarted {};
+            if let Err(err) = atom.stats_write() {
+                log::error!("Error logging the NativeZygoteStarted Atom: {err}");
+            }
         }
 
         // Read the `ro.debuggable` property and cache it while the process is still allowed to read
